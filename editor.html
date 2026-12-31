@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1D4ED8">
+<title>문항 만들기 - 기술사 논술 훈련</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<style>
+@font-face {
+  font-family: 'Pretendard';
+  src: local('Pretendard Variable'), local('Pretendard'), url('fonts/PretendardVariable.woff2') format('woff2-variations');
+  font-weight: 45 920;
+  font-display: swap;
+}
+:root {
+  --e-desk: var(--desk, #EEF2F6);
+  --e-paper: var(--paper, #FFFFFF);
+  --e-ink: var(--ink, #17212B);
+  --e-pencil: var(--pencil, #4A5868);
+  --e-line: var(--line, #C9D6E3);
+  --e-blue: var(--blue, #1D4ED8);
+  --e-blue-ink: #FFFFFF;
+  --e-red: var(--red, #B42318);
+  --e-green: var(--green, #157347);
+  --e-margin: #E8A0A0;
+  --e-warn: #9A5B00;
+  --e-font: 'Pretendard', system-ui, -apple-system, 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --e-desk: var(--desk, #0F1720);
+    --e-paper: var(--paper, #18222D);
+    --e-ink: var(--ink, #E6EDF3);
+    --e-pencil: var(--pencil, #A9B6C4);
+    --e-line: var(--line, #34455A);
+    --e-blue: var(--blue, #7AA2FF);
+    --e-blue-ink: #0F1720;
+    --e-red: var(--red, #FF8A80);
+    --e-green: var(--green, #6FD39A);
+    --e-margin: #7A4A4A;
+    --e-warn: #F2B866;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--e-desk); color: var(--e-ink);
+  font: 400 18px/1.65 var(--e-font); font-variant-numeric: tabular-nums;
+}
+.wrap { max-width: 1180px; margin: 0 auto; padding: 0 16px 96px; }
+a { color: var(--e-blue); }
+:focus-visible { outline: 3px solid var(--e-blue); outline-offset: 2px; }
+.topbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 12px 0 4px; }
+.topbar .back { display: inline-flex; align-items: center; min-height: 48px; font-weight: 600; text-decoration: none; padding: 0 4px; }
+.topbar .back:hover { text-decoration: underline; }
+h1 { font-size: 26px; line-height: 1.3; font-weight: 700; margin: 4px 0 4px; }
+h2 { font-size: 21px; line-height: 1.4; font-weight: 700; margin: 0 0 8px; }
+h3 { font-size: 18px; font-weight: 700; margin: 20px 0 6px; }
+.lead { color: var(--e-pencil); font-size: 15px; margin: 0 0 12px; }
+.panel { background: var(--e-paper); border: 1px solid var(--e-line); padding: 16px; margin: 12px 0; }
+details.panel > summary { cursor: pointer; font-weight: 700; font-size: 21px; min-height: 48px; display: flex; align-items: center; }
+details.panel[open] > summary { margin-bottom: 8px; }
+details.sub { border-top: 1px solid var(--e-line); margin-top: 16px; padding-top: 8px; }
+details.sub > summary { cursor: pointer; font-weight: 600; min-height: 48px; display: flex; align-items: center; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0 16px; }
+.f { margin: 10px 0; min-width: 0; }
+.f > label, .lab { display: block; font-weight: 600; font-size: 15px; margin-bottom: 2px; }
+.hint { color: var(--e-pencil); font-size: 15px; line-height: 1.5; margin: 2px 0; }
+.err { color: var(--e-red); font-size: 15px; line-height: 1.5; font-weight: 600; }
+.err:empty, .warn:empty, .hint:empty { display: none; }
+.err div::before { content: '\2715\00a0'; }
+.warn { color: var(--e-warn); font-size: 15px; line-height: 1.5; }
+.warn div::before { content: '\25B3\00a0'; }
+input[type=text], input[type=number], input[type=date], select, textarea {
+  width: 100%; min-height: 48px; padding: 8px 10px; font: inherit; color: var(--e-ink);
+  background: var(--e-paper); border: 1px solid var(--e-line); border-radius: 4px;
+}
+input[type=color] { width: 56px; height: 48px; padding: 2px; border: 1px solid var(--e-line); background: var(--e-paper); border-radius: 4px; }
+textarea { resize: vertical; line-height: 1.6; }
+.has-err input, .has-err select, .has-err textarea { border-color: var(--e-red); border-width: 2px; }
+button, .btn {
+  white-space: nowrap;
+  min-height: 48px; min-width: 48px; padding: 8px 16px; font: 600 16px/1.3 var(--e-font); cursor: pointer;
+  border: 1px solid var(--e-line); background: var(--e-paper); color: var(--e-ink); border-radius: 4px;
+}
+button:hover { background: var(--e-desk); }
+button.primary { background: var(--e-blue); border-color: var(--e-blue); color: var(--e-blue-ink); }
+button.primary:hover { filter: brightness(0.92); }
+button.danger { color: var(--e-red); }
+button.link { border: 0; background: none; color: var(--e-blue); text-decoration: underline; padding: 8px 4px; min-width: 0; }
+button:disabled { opacity: 0.5; cursor: default; }
+.file-btn { position: relative; overflow: hidden; display: inline-flex; align-items: center; }
+.file-btn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.status { min-height: 1.65em; font-size: 15px; color: var(--e-pencil); margin: 4px 0; }
+.status.ok { color: var(--e-green); font-weight: 600; }
+.status.bad { color: var(--e-red); font-weight: 600; }
+.banner { border-left: 4px solid var(--e-blue); background: var(--e-paper); padding: 8px 12px; margin: 8px 0; font-size: 15px; }
+#summary { border: 2px solid var(--e-line); background: var(--e-paper); padding: 12px 16px; margin: 12px 0; }
+#summary.ok { border-color: var(--e-green); }
+#summary.bad { border-color: var(--e-red); }
+#summary ul { margin: 6px 0 0; padding: 0; list-style: none; }
+#summary li { margin: 2px 0; }
+#summary li button.link { text-align: left; font-weight: 400; font-size: 15px; min-height: 40px; }
+.cols { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 900px) { .cols { grid-template-columns: 1fr; } }
+.listbox { background: var(--e-paper); border: 1px solid var(--e-line); padding: 12px; position: sticky; top: 8px; }
+@media (max-width: 900px) { .listbox { position: static; } }
+#itemlist { list-style: none; margin: 8px 0 0; padding: 0; max-height: 60vh; overflow: auto; }
+@media (max-width: 900px) { #itemlist { max-height: 14rem; } }
+#itemlist li { margin: 0 0 4px; }
+#itemlist button { width: 100%; text-align: left; display: flex; gap: 8px; align-items: flex-start; font-weight: 400; font-size: 15px; line-height: 1.4; padding: 8px; }
+#itemlist button[aria-current=true] { border: 2px solid var(--e-blue); background: var(--e-desk); }
+#itemlist .dot { flex: none; width: 10px; height: 10px; border-radius: 50%; margin-top: 6px; background: var(--e-line); }
+#itemlist .t { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+#itemlist .t b { display: block; font-weight: 600; }
+#itemlist .n { flex: none; color: var(--e-red); font-weight: 700; font-size: 14px; }
+#itemlist .n.w { color: var(--e-warn); }
+.empty { color: var(--e-pencil); padding: 16px 0; }
+.rowbox { border: 1px solid var(--e-line); padding: 8px; margin: 8px 0; background: var(--e-desk); }
+.rowbox .grid2 { gap: 0 8px; }
+.cprow { display: grid; grid-template-columns: 120px minmax(0, 1fr) auto; gap: 8px; margin: 6px 0; align-items: start; }
+@media (max-width: 560px) { .cprow { grid-template-columns: 1fr; } }
+.fieldrow { display: grid; grid-template-columns: 110px minmax(0, 1fr) 56px auto; gap: 8px; margin: 6px 0; align-items: start; }
+@media (max-width: 560px) { .fieldrow { grid-template-columns: 1fr 56px; } .fieldrow .fname { grid-column: 1 / -1; } }
+/* 답안지 : 예시 목차 칸만 줄과 여백선을 그린다 */
+.sheet {
+  line-height: 2em; padding: 0 10px 0 44px; min-height: calc(2em * 6);
+  background-color: var(--e-paper);
+  background-image:
+    linear-gradient(to right, transparent 34px, var(--e-margin) 34px, var(--e-margin) 35px, transparent 35px),
+    repeating-linear-gradient(to bottom, transparent 0, transparent calc(2em - 1px), var(--e-line) calc(2em - 1px), var(--e-line) 2em);
+  background-attachment: local;
+}
+.chk { display: inline-flex; align-items: center; gap: 6px; min-height: 48px; margin-right: 12px; font-size: 16px; }
+.chk input { width: 24px; height: 24px; }
+dialog { border: 2px solid var(--e-blue); background: var(--e-paper); color: var(--e-ink); padding: 20px; max-width: min(92vw, 460px); font: inherit; }
+dialog::backdrop { background: rgba(0, 0, 0, 0.45); }
+dialog p { margin: 0 0 16px; white-space: pre-line; }
+dialog .row { justify-content: flex-end; }
+.nowrap { white-space: nowrap; }
+@media (prefers-reduced-motion: no-preference) { button { transition: background 0.1s; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <a class="back" href="index.html">앱으로 돌아가기</a>
+  </div>
+  <h1>문항 만들기</h1>
+  <p class="lead">양식을 채워 문항을 쓰고, 검사한 뒤 팩 파일(.json)로 저장합니다. 저장한 파일은 앱의 설정 화면 「문항 파일 불러오기」로 열 수 있습니다. 쓰는 내용은 이 브라우저에 자동으로 임시 저장됩니다.</p>
+  <div id="draftBanner" class="banner" hidden></div>
+
+  <details class="panel" id="packPanel" open>
+    <summary>팩 정보와 분야</summary>
+    <div class="toolbar">
+      <button type="button" id="btnNew">새 팩</button>
+      <span class="file-btn btn" role="button"><span>팩 파일 열기(.json)</span><input type="file" id="fileOpen" accept=".json,application/json" aria-label="팩 파일 열기(.json)"></span>
+      <button type="button" id="btnBuiltin" hidden>앱에 들어 있는 팩 고치기</button>
+      <button type="button" class="primary" id="btnSave">팩 파일 저장</button>
+    </div>
+    <div class="status" id="status" role="status" aria-live="polite"></div>
+    <div class="grid2" id="packForm"></div>
+    <h3>분야 목록</h3>
+    <p class="hint">문항을 묶는 분야입니다. 색은 작은 점으로만 쓰이므로 도면의 용도지역 색처럼 구분되는 색을 고르세요.</p>
+    <div id="fieldRows"></div>
+    <div class="err" data-pcol="fields"></div>
+    <button type="button" id="btnAddField">분야 추가</button>
+    <details class="sub">
+      <summary>고급 : JSON 그대로 고치기</summary>
+      <p class="hint">틀(templates), 실무 종류(practiceKinds), 예시 사례(sampleCases), 시험 일정(examSchedule)은 팩 파일에서 읽어 그대로 보존합니다. 필요할 때만 아래에서 JSON 글을 직접 고치세요. 비워 두면 그 항목이 팩에서 빠집니다. 모양이 맞지 않으면 고쳐 쓰는 동안은 적용되지 않습니다.</p>
+      <div id="advForm"></div>
+    </details>
+  </details>
+
+  <section id="summary" aria-live="polite" hidden></section>
+
+  <div class="cols">
+    <aside class="listbox" aria-label="문항 목록">
+      <h2>문항 목록</h2>
+      <div class="toolbar">
+        <button type="button" class="primary" id="btnAddItem">새 문항</button>
+        <button type="button" id="btnCheck">검사</button>
+      </div>
+      <div class="f"><label for="listFilter">문항 찾기</label><input type="text" id="listFilter" placeholder="글자 일부를 적어 주세요" autocomplete="off"></div>
+      <div class="hint" id="listCount"></div>
+      <ul id="itemlist"></ul>
+    </aside>
+    <main id="formArea" aria-label="문항 양식"></main>
+  </div>
+</div>
+<dialog id="dlg"><p id="dlgText"></p><div class="row"><button type="button" id="dlgNo">취소</button><button type="button" class="primary" id="dlgYes">확인</button></div></dialog>
+<script src="data/questions.js" onerror="void 0"></script>
+<script src="editor.js"></script>
+</body>
+</html>

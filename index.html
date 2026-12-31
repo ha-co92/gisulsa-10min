@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#1D4ED8">
+<title>하루 10분 기술사 논술 훈련</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="screens.css">
+</head>
+<body>
+<a class="skip" href="#view">본문으로 건너뛰기</a>
+<main id="view" tabindex="-1"></main>
+<nav id="tabs" aria-label="주 메뉴" hidden></nav>
+<div id="toasts" aria-live="polite"></div>
+<noscript><p style="padding:24px">이 앱은 자바스크립트가 켜져 있어야 동작합니다. 브라우저 설정에서 자바스크립트를 허용해 주세요.</p></noscript>
+<script src="data/questions.js"></script>
+<script src="srs.js"></script>
+<script src="core.js"></script>
+<script src="train.js"></script>
+<script src="screens.js"></script>
+<script>GSN.start();</script>
+</body>
+</html>
