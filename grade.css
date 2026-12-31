@@ -1,0 +1,83 @@
+/* grade.css : 완료하고 채점받기. 채점 빨간 펜으로 쓴 점수가 이 화면의 중심이고 나머지는 조용하게 둔다 (디자인.md 2절) */
+
+/* 푸는 화면 */
+.qtabs li { padding-top: 0; }
+.qtabs button { width: 100%; min-height: 48px; font: inherit; font-weight: inherit; color: inherit; background: transparent; border: 0; cursor: pointer; }
+.actionbar .btn { white-space: nowrap; }
+.actionbar .btn.mic { flex: 0 0 auto; min-width: 92px; padding: 8px 14px; }
+.actionbar .btn.mic[aria-pressed="true"] { background: var(--red); border-color: var(--red); color: var(--paper); }
+.actionbar .btn.mic ~ .btn.primary, .actionbar .btn.prev ~ .btn.primary { padding-left: 10px; padding-right: 10px; }
+.actionbar-in { flex-wrap: wrap; }
+.live { flex: 1 0 100%; font-size: 16px; line-height: 1.45; color: var(--ink); max-height: 4.4em; overflow: auto; padding: 2px 2px 4px; }
+.page.ai-write { padding-bottom: calc(var(--barh) + 130px + env(safe-area-inset-bottom)); }
+
+/* 비밀번호 */
+.pass-in { display: block; width: 100%; font: inherit; font-size: 18px; color: var(--ink); background: var(--paper); border: 2px solid var(--rule); border-radius: 8px; padding: 8px 12px; min-height: 52px; }
+.pass-in:focus { border-color: var(--blue); outline: 0; box-shadow: 0 0 0 2px var(--blue); }
+.pass-msg { font-weight: 600; font-size: 16px; }
+.pass-msg:not(:empty) { margin-top: 8px; }
+.pass-show { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; font-size: 16px; }
+.pass-show input { width: 22px; height: 22px; }
+.pass-note { margin-bottom: 12px; }
+
+/* 빨간 펜 점수 : 채점위원이 답안지 위에 쓰고 두 줄을 긋는 모양 */
+.pen { position: relative; display: inline-block; color: var(--red); font-weight: 800; line-height: 1.05; padding: 0 4px 12px; }
+.pen::after { content: ''; position: absolute; left: 0; right: -6px; bottom: 0; height: 6px; border: solid var(--red); border-width: 3px 0 2px; border-radius: 60% 40% 50% 50% / 30% 40% 60% 70%; transform: rotate(-1.6deg); }
+.gr-top { background: var(--paper); border: 1px solid var(--rule); border-left: 0; border-radius: 4px; padding: 16px 16px 12px 20px; box-shadow: inset 2px 0 0 var(--margin); }
+.gr-total { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.gr-total .cap { font-size: 16px; font-weight: 600; color: var(--pencil); padding-bottom: 12px; }
+.gr-total .pen { font-size: 64px; }
+.gr-say { font-size: 19px; font-weight: 600; line-height: 1.5; margin-top: 14px; }
+.gr-nav { list-style: none; display: flex; gap: 8px; margin: 12px 0 0; padding: 0; }
+.gr-nav li { flex: 1; }
+.gr-nav button { width: 100%; min-height: 48px; font: inherit; font-size: 16px; color: var(--ink); background: transparent; border: 0; border-top: 1px solid var(--rule); cursor: pointer; }
+.gr-nav b { font-weight: 800; }
+.gr-ai { margin-top: 8px; }
+
+.gr-item { margin-top: 32px; padding-top: 18px; border-top: 3px solid var(--ink); scroll-margin-top: 56px; }
+.gr-item .q { font-size: 19px; margin: 2px 0 10px; }
+.gr-score { display: flex; align-items: flex-end; gap: 14px; }
+.gr-score .pen { font-size: 40px; }
+.gr-score > span:last-child { font-size: 18px; font-weight: 700; padding-bottom: 8px; }
+.gr-parts { list-style: none; margin: 14px 0 0; padding: 0; }
+.gr-parts li { display: grid; grid-template-columns: 4em 1fr 4.6em; align-items: center; gap: 10px; font-size: 16px; line-height: 1.9; }
+.gr-parts .n { text-align: right; color: var(--pencil); font-size: 15px; }
+.gr .bar, .gr-hist .bar { display: block; height: 8px; border-radius: 4px; background: var(--rule); overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--blue); }
+.gr-item h3 { font-size: 18px; font-weight: 700; margin-top: 18px; }
+.gr-miss .cap { display: block; font-size: 15px; color: var(--pencil); margin: 4px 0 6px; }
+.gr-miss .chip { min-height: 34px; padding: 2px 12px; }
+.gr-hit { margin-top: 8px; }
+.fb { margin-top: 16px; }
+.fb h4 { margin: 0; font-size: 16px; font-weight: 700; }
+.fb ul { margin: 4px 0 0; padding-left: 20px; }
+.fb li { margin: 4px 0; font-size: 17px; line-height: 1.6; }
+.fb.good h4 { color: var(--green); }
+.fb.wrong h4 { color: var(--red); }
+.fb.missing h4 { color: var(--orange); }
+.gr-folds { margin-top: 18px; }
+.gr-folds .ol { white-space: pre-wrap; line-height: 1.8; }
+.gr-folds h3 { font-size: 16px; margin-top: 14px; }
+.gr-folds .info-line { margin-top: 12px; }
+.due { margin-top: 14px; }
+.due > p { display: flex; align-items: center; flex-wrap: wrap; gap: 0 8px; font-size: 17px; }
+.gr-fail { border-left: 4px solid var(--orange); background: var(--orange-soft); padding: 14px 16px; border-radius: 0 6px 6px 0; }
+.gr-fail h2 { font-size: 20px; }
+.gr-fail p { margin-top: 6px; }
+.gr-local { margin-top: 20px; font-weight: 600; }
+
+.gr-wait > * + * { margin-top: 16px; }
+.gr-clock { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.gr-light .btn { margin-top: 10px; width: 100%; }
+.gr-fail .gr-light { margin-top: 14px; }
+.gr-run { height: 6px; border-radius: 3px; background: var(--rule); overflow: hidden; }
+.gr-run i { display: block; width: 35%; height: 100%; background: var(--red); animation: gr-run 1.6s ease-in-out infinite alternate; }
+@keyframes gr-run { from { transform: translateX(0); } to { transform: translateX(186%); } }
+body.reduce-motion .gr-run i { animation: none; width: 100%; opacity: .5; }
+@media (prefers-reduced-motion: reduce) { .gr-run i { animation: none; width: 100%; opacity: .5; } }
+
+.gr-hist { list-style: none; margin: 8px 0 0; padding: 0; }
+.gr-hist li { border-top: 1px solid var(--rule); }
+.gr-hist button { width: 100%; min-height: 52px; display: grid; grid-template-columns: 6.6em 1fr 4.2em; align-items: center; gap: 10px; text-align: left; font: inherit; font-size: 16px; color: var(--ink); background: transparent; border: 0; padding: 6px 0; cursor: pointer; }
+.gr-hist small { display: block; font-size: 14px; color: var(--pencil); line-height: 1.3; }
+.gr-hist b { text-align: right; font-weight: 800; }

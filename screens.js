@@ -426,6 +426,9 @@
         h('div', { class: 'sx-stat' }, h('span', { class: 'sx-num2' }, String(D.dueWeek)), h('span', { class: 'sx-statlab' }, '이번 주 복습할 문항'))));
     }
 
+    var gradeCard = GSN.grade && GSN.grade.historyCard();
+    if (gradeCard) root.appendChild(gradeCard);
+
     if (D.weak.length) {
       var wk = h('section', { class: 'sx-card sx-weakcard' }, h('h2', { class: 'sx-h2' }, '약한 분야 ' + D.weak.length + '개'),
         h('p', { class: 'sx-hint' }, '2문항 넘게 푼 분야 중 쓴 논점이 적은 순서예요. 연습 기록일 뿐 시험 결과와는 관계가 없어요.'));
@@ -572,7 +575,7 @@
   var PREFIX = 'gsn10.';
   var TRASH_MS = 24 * 60 * 60 * 1000;
   // 백업·되돌리기용 복사본에 넣지 않는 키(임시 글과 되돌리기 보관본 자신)
-  var SKIP_KEYS = { 'more': 1, 'editor.draft': 1, 'cases.draft': 1, 'trash': 1 };
+  var SKIP_KEYS = { 'graderPass': 1, 'more': 1, 'editor.draft': 1, 'cases.draft': 1, 'trash': 1 };
 
   GSN.screensUtil = GSN.screensUtil || {};
 
@@ -631,8 +634,11 @@
     return m;
   }
   function mergeHistory(a, b) {
-    var seen = {}, out = [];
-    histOf(a).concat(histOf(b)).forEach(function (x, i) {
+    var seen = {}, out = [], graded = {};
+    var both = histOf(a).concat(histOf(b));
+    both.forEach(function (x) { if (x && x.gid && typeof x.percent === 'number') graded[x.gid] = x; });
+    both.forEach(function (x, i) {
+      if (x && x.gid && graded[x.gid]) x = graded[x.gid]; // 같은 답안을 한 기기에서만 채점받았으면 채점된 기록 하나로
       var k = stable(x);
       if (seen[k]) return;
       seen[k] = 1;
@@ -1062,6 +1068,17 @@
       field('듣기 속도', choice([{ value: 0.9, label: '느리게' }, { value: 1.0, label: '보통' }, { value: 1.2, label: '빠르게' }], Number(S.speechRate) || 1.0, function (v) { saveSettings({ speechRate: v }); }, '듣기 속도')));
   }
 
+  function settingsGrade(S, draw) {
+    var G = GSN.grade, has = G.hasPass();
+    return h('section', { class: 'sx-card', id: 'sx-sec-grade' }, h('h2', { class: 'sx-h2' }, '채점'),
+      field('답을 확인하는 방법', h('div', { class: 'sx-segcol' }, choice([{ value: 'ai', label: '다 풀고 한꺼번에 채점받기' }, { value: 'self', label: '문항마다 스스로 비교하기' }], G.on() ? 'ai' : 'self', function (v) { saveSettings({ gradeMode: v }); }, '답을 확인하는 방법')),
+        '채점받으면 문항과 답안만 구글 AI로 보내져요. 스스로 비교하면 아무것도 보내지 않아요.'),
+      field('채점 비밀번호', h('div', { class: 'sx-actions' },
+        h('button', { class: 'sx-btn', type: 'button', onclick: function () { G.askPass('', '저장하기').then(function (v) { if (v) { GSN.toast('비밀번호를 저장했어요.', 'ok'); draw(); } }); } }, has ? '바꾸기' : '비밀번호 넣기'),
+        has ? h('button', { class: 'sx-linkbtn', type: 'button', onclick: function () { G.forgetPass(); GSN.toast('비밀번호를 지웠어요.', 'ok'); draw(); } }, '지우기') : null),
+        has ? '이 기기에 저장돼 있어요. 백업 파일에는 넣지 않아요.' : '처음 채점받을 때 넣어도 돼요. 이 기기에만 저장돼요.'));
+  }
+
   function settingsLook(S) {
     var big = h('input', { type: 'checkbox', checked: !!S.bigText, onchange: function () { saveSettings({ bigText: big.checked }); } });
     return section('보기', null,
@@ -1208,7 +1225,7 @@
     return sec;
   }
 
-  // 백업에서 받을 수 있는 키만 고른다 : settings, cases, cases.seeded, telegram.lastAuto, progress.*, packs.*
+  // 백업에서 받을 수 있는 키만 고른다 : settings, cases, cases.seeded, telegram.lastAuto, progress.*, grades.*, packs.*
   function planRestore(b) {
     var plan = { keys: [], skipped: [] };
     Object.keys(b.data).forEach(function (k) {
@@ -1219,6 +1236,7 @@
       else if (n === 'cases.seeded') { if (v === true) plan.keys.push(k); }
       else if (n === 'telegram.lastAuto') { if (v === null || typeof v === 'string') plan.keys.push(k); }
       else if (/^progress\.[^\s]{1,80}$/.test(n)) { if (isPlainObj(v)) plan.keys.push(k); }
+      else if (/^grades\.[^\s]{1,80}$/.test(n)) { if (Array.isArray(v)) plan.keys.push(k); }
       else if (/^packs\.[^\s]{1,80}$/.test(n)) {
         var name = (isPlainObj(v) && (v.title || v.packId)) || n.slice(6);
         var errs = isPlainObj(v) ? GSN.packs.validate(v) : ['형식'];
@@ -1261,6 +1279,7 @@
         var n = k.slice(PREFIX.length), v = b.data[k];
         if (merge) {
           if (n.indexOf('progress.') === 0) v = mergeProgress(GSN.store.get(n, null), v, GSN.today());
+          else if (n.indexOf('grades.') === 0) v = GSN.grade.merge(GSN.store.get(n, null), v);
           else if (n === 'cases') { var mine = GSN.store.get('cases', null); if (Array.isArray(mine)) v = mergeCases(mine, v); }
           else if (n.indexOf('packs.') === 0) { if (GSN.store.get(n, null)) return; }
           else if (n === 'telegram.lastAuto') return;
@@ -1380,6 +1399,7 @@
     var openKey = params.open === 'pack' ? 'packs' : params.open;
     if (openKey && !params.__opened) { foldOpen[openKey] = true; }
     root.appendChild(settingsDaily(S));
+    if (GSN.grade) root.appendChild(settingsGrade(S, draw));
     root.appendChild(settingsLook(S));
     root.appendChild(settingsExam(S, draw));
     root.appendChild(settingsRecords(S, draw));
@@ -1636,13 +1656,14 @@
     function leave(hash) { location.replace(hash); }
     function markDone() { saveSettings({ onboarded: true }); }
 
-    var steps = ['핵심어 적기', '목차 쓰기', '예시와 비교', '잊을 때쯤 다시'];
-    holder.appendChild(h('h1', { class: 'sx-onb-title' }, '하루 10분, 목차 쓰는 연습'));
-    holder.appendChild(h('p', { class: 'sx-onb-text' }, '문제를 보고 답안 목차를 먼저 세워 보는 연습이에요.'));
+    var ai = !!(GSN.grade && GSN.grade.on());
+    var steps = ai ? ['핵심어 적기', '말하거나 써서 답하기', '한꺼번에 채점받기', '잊을 때쯤 다시'] : ['핵심어 적기', '목차 쓰기', '예시와 비교', '잊을 때쯤 다시'];
+    holder.appendChild(h('h1', { class: 'sx-onb-title' }, ai ? '하루 10분, 답안 쓰는 연습' : '하루 10분, 목차 쓰는 연습'));
+    holder.appendChild(h('p', { class: 'sx-onb-text' }, ai ? '문항을 이어서 풀고, 끝에 한 번 채점받아요.' : '문제를 보고 답안 목차를 먼저 세워 보는 연습이에요.'));
     holder.appendChild(h('ol', { class: 'sx-flow' }, steps.map(function (s, i) {
       return h('li', null, h('span', { class: 'sx-flownum', 'aria-hidden': 'true' }, String(i + 1)), h('span', { class: 'sx-flowtext' }, s));
     })));
-    holder.appendChild(h('p', { class: 'sx-onb-note' }, '하루 3문항부터 시작해요. 설정에서 바꿀 수 있어요. 기록은 이 기기에만 저장돼요.'));
+    holder.appendChild(h('p', { class: 'sx-onb-note' }, '하루 3문항부터 시작해요. 설정에서 바꿀 수 있어요. 기록은 이 기기에 저장돼요.' + (ai ? ' 채점받을 때만 답안을 보내요.' : '')));
     var tb = replay ? null : trashBar();
     holder.appendChild(h('div', { class: 'sx-onb-bottom' },
       replay
@@ -1668,7 +1689,7 @@
         h('li', null, '실제 기출은 회차, 교시, 번호를 확인한 경우에만 표시해요.'))));
     root.appendChild(section('꼭 알아 두세요', null,
       h('p', { class: 'sx-big' }, '이 앱은 꾸준한 연습을 돕는 도구예요. 시험 결과와는 관계가 없어요.'),
-      h('p', null, '시험 결과를 예측하거나 점수를 매기지 않아요. 기록은 이 기기와 이 브라우저에만 저장돼요.')));
+      h('p', null, '채점 점수는 AI가 매긴 연습용 점수라 실제 시험 점수와 다를 수 있어요. 기록은 이 기기와 이 브라우저에 저장돼요. 채점받을 때만 문항과 답안이 구글로 보내져요.')));
     root.appendChild(section('글꼴', null,
       h('p', null, '글꼴 Pretendard는 SIL 오픈 폰트 라이선스 1.1에 따라 앱에 넣어 쓰고 있어요. 라이선스 전문은 앱 폴더의 fonts 폴더(LICENSE-Pretendard.txt)에 있어요. 글꼴만 따로 파는 것은 라이선스로 금지되어 있어요.')));
     root.appendChild(section('문항 이용 조건', null, h('p', null, pk.license || '문항 안내를 찾지 못했어요.'), pk.author ? h('p', { class: 'sx-hint' }, '작성 : ' + pk.author) : null));
@@ -1684,7 +1705,16 @@
 
   mountScreen('help', { title: '도움말', tab: 'settings' }, function (root) {
     root.appendChild(pageHead('도움말', '궁금한 제목을 눌러 펼쳐 보세요.', { label: '설정으로 돌아가기', fn: function () { GSN.go('settings'); } }));
-    root.appendChild(helpFold('하루 10분, 네 단계', true, [
+    root.appendChild(helpFold('다 풀고 한꺼번에 채점받기', true, [
+      h('ol', { class: 'sx-steps' },
+        h('li', null, '핵심어 적기 : 문제를 보고 떠오르는 핵심어를 적어요.'),
+        h('li', null, '답 쓰기 : 「말하기」를 누르고 말하거나 직접 써요. 말이 끊겨도 「멈추기」를 누를 때까지 이어서 적어요.'),
+        h('li', null, '다음 문항으로 넘어가요. 위의 1번, 2번을 누르면 오갈 수 있어요.'),
+        h('li', null, '「완료하고 채점받기」를 누르면 문항마다 점수, 놓친 핵심어, 틀린 내용, 추천 답안이 나와요.')),
+      bullets(['점수에 따라 다시 나오는 날이 정해져요. 80% 이상이면 늦게, 50%보다 낮으면 내일 나와요. 결과 화면에서 바꿀 수 있어요.',
+        '채점이 안 되면 답안은 그대로 남아요. 나중에 홈의 「채점받기」를 누르세요.',
+        '문항마다 스스로 비교하고 싶으면 설정의 「채점」에서 바꾸세요.'])]));
+    root.appendChild(helpFold('하루 10분, 네 단계(스스로 비교할 때)', false, [
       h('ol', { class: 'sx-steps' },
         h('li', null, '핵심어 적기 : 문제를 보고 떠오르는 핵심어를 3개 이상 적어요.'),
         h('li', null, '목차 쓰기 : 답안지 모양 칸에 목차를 써요. 먼저 내 힘으로 써 보는 게 중요해요.'),
@@ -1698,7 +1728,7 @@
       h('p', null, '홈의 「3분, 핵심어만」은 핵심어만 적고 맞춰 봐요. 「귀로 듣기」는 화면을 보지 않고 문제와 목차를 들려줘요. 3분 모드를 마치면 오늘 공부한 날로 세어요. 듣기는 진도에 넣지 않아요.')]));
     root.appendChild(helpFold('내 기록과 백업', false, [
       bullets([
-        '기록은 이 기기와 이 브라우저에만 저장돼요. 서버로 가지 않아요.',
+        '기록은 이 기기와 이 브라우저에 저장돼요. 채점받을 때만 그 문항과 답안이 구글로 보내져요. 내 사례 카드, 메모, 지난 기록은 보내지 않아요.',
         '브라우저 기록을 지우면 같이 사라질 수 있어요. 일주일에 한 번 설정의 「백업 파일 저장」을 눌러 두세요.',
         'PC에서 파일로 열어 쓴다면 폴더를 옮기거나 이름을 바꾸기 전에 백업 파일을 저장해 두세요.',
         '실수로 지우거나 불러와도 하루 안에는 「되돌리기」로 돌아갈 수 있어요.'])]));
@@ -1710,9 +1740,10 @@
         '설정과 텔레그램 연결은 지금 쓰는 기기 것을 그대로 써요.',
         '같은 파일을 두 번 합쳐도 기록이 늘지 않아요.',
         '백업 파일에는 내 답안이 들어 있으니 남에게 주지 마세요.'])]));
-    root.appendChild(helpFold('인터넷을 쓰는 기능 3가지', false, [
+    root.appendChild(helpFold('인터넷을 쓰는 기능 4가지', false, [
       h('p', { class: 'sx-hint' }, '나머지 훈련은 인터넷 없이 돼요.'),
       bullets([
+        '완료하고 채점받기 : 문항과 답안을 구글 AI(제미나이 무료)로 보내요. 구글이 서비스 개선에 쓸 수 있으니 실제 과업의 비공개 내용은 쓰지 마세요.',
         '말해서 적기 : 기기에 따라 음성이 인터넷으로 보내져 글로 바뀔 수 있어요.',
         '텔레그램으로 보내기 : 설정에서 연결했을 때만 써요.',
         '조문 원문 링크 : 누르면 국가법령정보센터 누리집이 열려요.'])]));

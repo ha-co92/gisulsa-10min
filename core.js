@@ -4,7 +4,7 @@
   'use strict';
 
   var PREFIX = 'gsn10.';
-  var VERSION = '1.1.0';
+  var VERSION = '1.3.0';
   var ERR_FULL = '저장 공간이 가득 찼어요. 설정에서 백업 파일을 저장한 뒤, 불러온 다른 종목 문항을 지워 주세요.';
   var ERR_NOSTORE = '이 브라우저에서는 기록을 저장할 수 없어요. 시크릿 창이라면 일반 창에서 다시 열어 주세요.';
   var ERR_PACKFILE = '고른 파일은 문항 파일이 아니에요. 「문항 만들기」에서 저장한 파일을 골라 주세요.';
@@ -344,7 +344,7 @@
   /* ---------- 설정·진도·사례 ---------- */
   var DEFAULTS = {
     dailyCount: 3, bigText: false, theme: 'auto', examDate: null, examRound: null,
-    essayMin: 25, shortMin: 10, speechRate: 1.0, reminderTime: '07:30', onboarded: false, micNoticeSeen: false,
+    gradeMode: (window.GSN_CONFIG || {}).gradeMode === 'self' ? 'self' : 'ai', gradeConsent: null, essayMin: 25, shortMin: 10, speechRate: 1.0, reminderTime: '07:30', onboarded: false, micNoticeSeen: false,
     activePackId: 'urban-planning', telegram: { token: '', chatId: '', autoDaily: false }, lastBackup: null
   };
   function settings() {
@@ -586,14 +586,14 @@
     });
   }
 
-  function sheet(title, contentEl) {
+  function sheet(title, contentEl, onClose) {
     var m;
     var box = h('div', { class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
       h('div', { class: 'sheet-head' },
         h('h2', null, title),
         h('button', { class: 'btn text', type: 'button', onclick: function () { m.close(false); } }, '닫기')),
       h('div', { class: 'sheet-body', tabindex: '0' }, contentEl));
-    m = openModal(box);
+    m = openModal(box, onClose);
     return { close: function () { m.close(false); } };
   }
 
@@ -617,8 +617,60 @@
     return ko[0] || null;
   }
   var speakToken = 0;
+  function micError(code) {
+    if (code === 'not-allowed' || code === 'service-not-allowed') return '마이크 사용이 허락되지 않았어요. 주소창 옆 자물쇠에서 마이크를 허용하거나, 휴대폰 자판의 마이크 버튼을 써 주세요.';
+    if (code === 'network') return '인터넷 연결이 불안정해 말소리를 받아 적지 못했어요. 연결을 확인한 뒤 다시 눌러 주세요.';
+    if (code === 'audio-capture') return '마이크를 찾지 못했어요. 마이크가 연결되어 있는지 확인해 주세요.';
+    if (code === 'language-not-supported') return '이 기기는 한국어 음성 받아 적기를 지원하지 않아요. 휴대폰 자판의 마이크 버튼을 써 주세요.';
+    return '말소리를 받아 적지 못했어요. 잠시 뒤 다시 눌러 주세요.';
+  }
+  function listenLong(onText, onEnd, opts) {
+    var stopped = false, over = false, fatal = false, rec = null, heard = Date.now(), quick = 0, wait = null;
+    // 안드로이드 크롬은 이어 듣기(continuous)에서 같은 말을 겹쳐 돌려주는 일이 있어, 한 마디씩 듣고 바로 다시 켠다
+    var android = /Android/i.test(navigator.userAgent || '');
+    function finish(why) { if (over) return; over = true; clearTimeout(wait); if (onEnd) onEnd(why); }
+    function begin() {
+      wait = null;
+      if (stopped) { finish('stopped'); return; }
+      var t0 = Date.now(), done = false;
+      rec = new SR(); rec.lang = 'ko-KR'; rec.continuous = !android; rec.interimResults = true;
+      rec.onresult = function (ev) {
+        var live = '';
+        for (var i = ev.resultIndex; i < ev.results.length; i++) {
+          var t = ev.results[i][0].transcript.trim();
+          if (!t) continue;
+          heard = Date.now();
+          if (ev.results[i].isFinal) onText(t); else live += (live ? ' ' : '') + t;
+        }
+        if (opts.onInterim && !over) opts.onInterim(live);
+      };
+      rec.onerror = function (ev) {
+        if (ev.error === 'no-speech' || ev.error === 'aborted') return;
+        fatal = true; toast(micError(ev.error), 'err');
+      };
+      rec.onend = function () {
+        if (done) return; done = true;
+        if (stopped) { finish('stopped'); return; }
+        quick = Date.now() - t0 < 400 ? quick + 1 : 0;
+        if (fatal || quick >= 4) { finish('error'); return; }
+        if (Date.now() - heard > 60000) { finish('quiet'); return; }
+        wait = setTimeout(begin, 150);
+      };
+      try { rec.start(); } catch (e) { done = true; finish('error'); }
+    }
+    if (!SR) { if (onEnd) onEnd('unsupported'); return function () {}; }
+    if (navigator.onLine === false) {
+      toast('인터넷에 연결되어 있지 않아 말하기를 쓸 수 없어요. 연결을 확인하거나 휴대폰 자판의 마이크 버튼을 써 주세요.', 'err');
+      setTimeout(function () { finish('offline'); }, 0);
+      return function () {};
+    }
+    begin();
+    return function stop() { stopped = true; if (wait) { finish('stopped'); return; } try { rec.stop(); } catch (e) { finish('stopped'); } };
+  }
   var speech = {
-    listen: function (onText, onEnd) {
+    /* opts.keep : 말이 끊겨도 멈추기를 누를 때까지 이어 듣는다(1분 동안 조용하면 멈춤). opts.onInterim : 아직 확정되지 않은 말 */
+    listen: function (onText, onEnd, opts) {
+      if (opts && opts.keep) return listenLong(onText, onEnd, opts);
       if (!SR) { if (onEnd) onEnd('unsupported'); return function () {}; }
       if (typeof navigator !== 'undefined' && navigator.onLine === false) {
         toast('인터넷에 연결되어 있지 않아 말해서 적기를 쓸 수 없어요. 연결을 확인하거나 휴대폰 자판의 마이크 버튼을 써 주세요.', 'err');

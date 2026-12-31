@@ -327,6 +327,8 @@
     main.appendChild(h('h1', { class: 'title home-title' }, title));
     main.appendChild(h('p', { class: 'home-sub' }, sub.filter(Boolean).join(' ')));
 
+    if (GSN.grade) { var gc = GSN.grade.homeCard(); if (gc) main.appendChild(gc); }
+
     // 오늘 목록에 없는, 쓰다 만 글
     var others = resumeAll().filter(function (x) { return !inTodayLeft(x.it.id); });
     if (others.length) {
@@ -349,7 +351,7 @@
       main.appendChild(h('ul', { class: 'todo' }, q.map(function (id, qi) {
         var it = GSN.packs.item(id), dn = td.done.indexOf(id) >= 0, rv = (td.review || []).indexOf(id) >= 0, dr = dn ? null : resumeAll().filter(function (x) { return x.it.id === id; })[0], wr = !!dr;
         return h('li', { class: dn ? 'done' : '' }, h('button', { type: 'button', class: 'todo-row', 'aria-label': (qi + 1) + '번째, ' + (dn ? '끝냈어요. 다시 보기 : ' : '이 문항부터 풀기 : ') + it.question,
-          onclick: function () { if (dn) GSN.look(id); else if (wr) resumeGo(dr); else GSN.go('train', { mode: 'today', id: id }); } },
+          onclick: function () { var gs = dn && GSN.grade ? GSN.grade.find(id, t) : null; if (gs) GSN.go('grade', { id: gs, q: id }); else if (dn) GSN.look(id); else if (wr) resumeGo(dr); else GSN.go('train', { mode: 'today', id: id }); } },
           h('span', { class: 'st', 'aria-hidden': 'true' }, dn ? '✓' : String(qi + 1)),
           h('span', { class: 'td-main' },
             h('span', { class: 'qs' }, snippet(it.question, 60)),
@@ -418,6 +420,38 @@
     ref.s = GSN.sheet(la ? '지난 답안과 예시' : '예시 보기', body);
   }
 
+  /* 근거 조문·자료 : 접어 두고, 펼치면 링크와 인용문 */
+  function sourcesBox(it) {
+    var pk = pack(), badge = it.badge || 'check', builtinPack = GSN.packs.isBuiltin(pk.packId);
+    var badgeText = badge === 'verified' ? (builtinPack ? '인용문 원문 대조됨' : '작성자 표시 : 원문 대조') : (badge === 'self' ? '자체 작성' : '대조 필요');
+    var badgeCls = badge === 'verified' && !builtinPack ? 'author' : badge;
+    var badgeNote = badge === 'verified' ? (builtinPack ? '조문 인용만 원문과 대조했어요. 해석은 예시예요.' : '작성자가 표시한 것이고, 이 앱이 대조한 것은 아니에요.') : null;
+    var baseDate = pk.lawBaseDate || '';
+    var list = (it.sources || []).filter(function (s) { return s && typeof s === 'object'; });
+    list.forEach(function (s) { if (s.kind === 'law' && s.baseDate) baseDate = s.baseDate; });
+    var box = h('div', null,
+      badgeNote ? h('p', { class: 'src-note' }, badgeNote) : null,
+      list.map(function (s) {
+        if (s.kind === 'law') {
+          var lu = lawUrl(s.title, s.article), lbl = String(s.title || '') + (s.article ? ' ' + s.article : '');
+          return h('div', { class: 'src' }, lu ? h('a', { href: lu, target: '_blank', rel: 'noopener' }, lbl) : h('b', null, lbl), s.quote ? h('q', null, s.quote) : null);
+        }
+        var title = String(s.title || ''), u = typeof s.url === 'string' ? s.url.trim() : '', web = /^https?:\/\//i.test(u);
+        return h('div', { class: 'src' }, web ? h('a', { href: u, target: '_blank', rel: 'noopener' }, title || u) : h('b', null, title || '(제목 없음)'),
+          (s.publisher ? ' ' + s.publisher + (s.year ? ', ' + s.year : '') : ''), (u && !web) ? ' ' + u : null);
+      }),
+      baseDate ? h('p', { class: 'src' }, '법령 기준일 ' + fmtDot(baseDate) + (it.lastChecked ? ' 마지막 확인 ' + fmtDot(it.lastChecked) : '')) : null,
+      it.laws && it.laws.length ? h('p', { class: 'src' }, '관련 법령 : ' + it.laws.map(function (l) { return (LAW_SHORT[l.name] || l.name) + (l.effective ? '(' + fmtDot(l.effective) + ' 시행본 기준)' : ''); }).join(', ')) : null);
+    return [GSN.isStale(it) ? h('div', { class: 'banner', style: 'margin-top:12px' }, '확인한 지 오래된 문항이에요. 법령이 바뀌었는지 아래 조문 링크로 확인해 주세요.') : null,
+      h('details', { class: 'ax srcs' }, h('summary', null, list.length ? '근거 자료 ' + list.length + '개' : '근거 자료', h('span', { class: 'badge ' + badgeCls }, badgeText)), box)];
+  }
+
+  function nextLonger(d) {
+    for (var i = 0; i < INTERVALS.length; i++) if (INTERVALS[i] > d) return INTERVALS[i];
+    return d;
+  }
+  function dayWord(n) { return n <= 1 ? '내일' : n + '일 뒤'; }
+
   /* ---------- 답안지 쓰기 칸 ---------- */
   function makePaper(value, placeholder, onInput, exam) {
     var ta = h('textarea', { class: 'paper-ta', spellcheck: 'false', placeholder: placeholder, 'aria-label': '답안 쓰기 칸', rows: '1' });
@@ -447,6 +481,7 @@
         if (exam) for (var k = 1; k < pages; k++) breaks.appendChild(h('div', { style: { top: (k * PAGE_LINES * lh) + 'px' } }, h('span', null, k + '쪽 끝')));
       }
       paper.style.height = '';
+      status.dataset.used = String(used);
       status.textContent = used
         ? (exam ? ('현재 ' + used + '줄, ' + Math.ceil(used / PAGE_LINES) + '쪽째 (답안지 1쪽은 ' + PAGE_LINES + '줄)') : ('현재 ' + used + '줄 (답안지 1쪽은 ' + PAGE_LINES + '줄)'))
         : ('아직 비어 있어요 (답안지 1쪽은 ' + PAGE_LINES + '줄)');
@@ -508,6 +543,17 @@
       fit();
       onInput(ta.value);
     }
+    /* 말로 받아 적은 글 넣기 : 자판이 열리지 않게 초점을 주지 않는다. 누른 곳이 있으면 거기, 없으면 맨 끝 */
+    function dictate(text) {
+      var v = ta.value, at = touched && typeof ta.selectionStart === 'number' ? ta.selectionStart : v.length, to = Math.max(at, touched ? ta.selectionEnd : at);
+      var pre = v.slice(0, at), atEnd = to >= v.length;
+      ta.setRangeText((pre && !/\s$/.test(pre) && !/^\n/.test(text) ? ' ' : '') + text, at, to, 'end');
+      fit(); onInput(ta.value);
+      if (atEnd && ta.isConnected) requestAnimationFrame(function () {
+        var b = ta.getBoundingClientRect().top + (ta.value ? (parseFloat(status.dataset.used) || 0) * (parseFloat(getComputedStyle(ta).lineHeight) || 36) : 0);
+        if (b > window.innerHeight * 0.65) window.scrollTo({ top: window.scrollY + b - window.innerHeight * 0.55 });
+      });
+    }
     /* 놓친 핵심어 넣기 : 줄을 고른 적이 없으면 맨 아래에 '- 핵심어' 새 줄로 넣고 그 줄로 이동 */
     function insertKeyword(word) {
       if (touched) { insert(word, false); return 'cursor'; }
@@ -528,7 +574,7 @@
       insert(text, true);
       GSN.toast('답안에 넣었어요.', 'info', { action: '되돌리기', onAction: function () { ta.value = old; fit(); onInput(old); } });
     }
-    return { el: h('div', null, paper, status), ta: ta, fit: fit, insert: insert, insertBlock: insertBlock, insertKeyword: insertKeyword };
+    return { el: h('div', null, paper, status), ta: ta, fit: fit, insert: insert, insertBlock: insertBlock, insertKeyword: insertKeyword, dictate: dictate };
   }
 
   /* ---------- 말해서 적기 ---------- */
@@ -560,6 +606,41 @@
     return b;
   }
 
+  /* 길게 말하기(한꺼번에 채점받기) : 멈추기를 누를 때까지 이어서 듣는다. live 에는 지금 들리는 말을 보인다 */
+  var micDone = null;
+  function longMic(onText, live) {
+    if (!GSN.speech.canListen) return null;
+    var stop = null, busy = false, ended = null, release = null;
+    var b = h('button', { type: 'button', class: 'btn mic', 'aria-pressed': 'false' }, '말하기');
+    function show(on) { b.textContent = on ? '멈추기' : '말하기'; b.setAttribute('aria-pressed', on ? 'true' : 'false'); live.hidden = !on; live.textContent = on ? '듣고 있어요. 천천히 말하세요.' : ''; }
+    function halt() { if (stop) { var f = stop; stop = null; f(); } }
+    b.addEventListener('click', async function () {
+      if (stop) { halt(); return; }
+      if (busy) return;
+      if (!GSN.settings().micNoticeSeen) {
+        busy = true;
+        var okNotice = await GSN.confirm('브라우저 음성 인식은 기기에 따라 음성이 인터넷으로 보내져 처리될 수 있습니다. 그래도 말하기를 시작할까요?', '시작하기', '취소');
+        busy = false;
+        if (!okNotice || !b.isConnected) return;
+        GSN.saveSettings({ micNoticeSeen: true });
+      }
+      stopMicNow(); show(true);
+      ended = new Promise(function (res) { release = res; }); micDone = ended;
+      stop = GSN.speech.listen(onText, function (why) {
+        stop = null; if (activeStop === halt) activeStop = null; show(false); release();
+        if (why === 'quiet') GSN.toast('말소리가 없어 멈췄어요. 「말하기」를 누르면 이어서 적어요.');
+      }, { keep: true, onInterim: function (t) { live.textContent = t || '듣고 있어요. 천천히 말하세요.'; } });
+      activeStop = halt;
+    });
+    return b;
+  }
+  /* 화면을 옮기기 전에 마지막 말까지 받아 적기를 기다린다(길어도 1.5초) */
+  function settleMic() {
+    if (!activeStop) return Promise.resolve();
+    var p = micDone; stopMicNow();
+    return p ? Promise.race([p, new Promise(function (res) { setTimeout(res, 1500); })]) : Promise.resolve();
+  }
+
   /* ---------- 틀 끼우기 (12.2) ---------- */
   function openTemplates(S, insert) {
     var it = S.item, T = GSN.packs.templates(), ref = {};
@@ -572,13 +653,13 @@
     function caseScore(c) { return (c.field && c.field === it.field ? 2 : 0) + (link.indexOf(c.kind) >= 0 ? 1 : 0); }
     var cs = (GSN.cases() || []).slice().sort(function (a, b) { return caseScore(b) - caseScore(a); });
     body.appendChild(h('h3', null, '내 사례 카드'));
-    if (S.memo && S.memo.trim()) body.appendChild(pick('이 문항의 내 사례 메모', S.memo, function () { insert(S.memo.trim(), true); }, true));
+    if (S.memo && S.memo.trim()) body.appendChild(pick('이 문항의 내 사례 메모', S.memo, function () { S.cases.push(S.memo.trim()); insert(S.memo.trim(), true); }, true));
     if (!cs.length && !(S.memo && S.memo.trim())) {
       body.appendChild(h('p', { class: 'muted' }, '아직 사례 카드가 없어요. 아래 메뉴의 문항에서 「내 사례」를 누르면 만들 수 있어요.'));
     }
     cs.forEach(function (c) {
       var lines = c.lines || c.sentences || (c.summary ? [c.summary] : []);
-      body.appendChild(pick(c.title || '(제목 없음)', (c.kind ? c.kind + ' · ' : '') + (c.summary || ''), function () { insert(lines.join('\n'), true); }, caseScore(c) > 0));
+      body.appendChild(pick(c.title || '(제목 없음)', (c.kind ? c.kind + ' · ' : '') + (c.summary || ''), function () { S.cases.push(lines.join('\n')); insert(lines.join('\n'), true); }, caseScore(c) > 0));
     });
     var outs = (T.outlines || []).filter(function (o) { return !o.forType || o.forType === 'any' || o.forType === it.type; });
     var best = outs.filter(function (o) { return o.id === it.outlineType; });
@@ -630,13 +711,15 @@
     if (!p) { errView(root, ERR_PACK); return; }
     var mode = ['today', 'single', 'exam', 'quick3', 'more'].indexOf(params.mode) >= 0 ? params.mode : 'today';
     var moreField = mode === 'more' && params.field && GSN.packs.field(params.field) ? params.field : '';
-    var todayObj = null, more = null, queue = [], baseDone = 0, totalN = 0;
+    var ai = !!(GSN.grade && GSN.grade.on()) && mode !== 'quick3'; // 한꺼번에 채점받기 : 비교 화면 없이 문항을 이어 풀고 끝에 완료를 누른다
+    var todayObj = null, more = null, queue = [], baseDone = 0, totalN = 0, startAt = 0;
     if (mode === 'today') {
       todayObj = buildToday();
       queue = todayObj.queue.filter(function (id) { return todayObj.done.indexOf(id) < 0; });
       // 고른 문항(또는 쓰던 문항)부터 열고, 나머지는 그 뒤로 잇는다
       var rc0 = resumeCandidate(), firstId = params.id || (rc0 && rc0.it.id);
-      if (firstId && queue.indexOf(firstId) > 0) { queue.splice(queue.indexOf(firstId), 1); queue.unshift(firstId); }
+      if (ai) startAt = Math.max(0, queue.indexOf(firstId)); // 순서는 그대로 두고 그 문항부터 연다
+      else if (firstId && queue.indexOf(firstId) > 0) { queue.splice(queue.indexOf(firstId), 1); queue.unshift(firstId); }
       baseDone = todayObj.done.length; totalN = todayObj.queue.length;
       if (!queue.length) {
         root.appendChild(h('div', { class: 'page stack' }, h('h1', { class: 'title' }, '오늘 할 것을 다 했어요'), h('p', null, '더 하고 싶으면 이어서 풀 수 있어요.')));
@@ -651,6 +734,7 @@
       }
       queue = more.queue.filter(function (id) { return more.done.indexOf(id) < 0; });
       baseDone = more.done.length; totalN = more.queue.length;
+      if (ai && resumeCandidate()) startAt = Math.max(0, queue.indexOf(resumeCandidate().it.id));
       if (!queue.length) { errView(root, '이 분야에는 문항이 없어요. 문항 화면에서 다른 분야를 골라 주세요.'); return; }
     } else if (mode === 'quick3') {
       queue = pickQuick3(); totalN = queue.length;
@@ -663,7 +747,7 @@
 
     var myHash = location.hash;
     var sessionDate = (mode === 'today' && todayObj) ? todayObj.date : GSN.today(); // 훈련을 연 날짜(자정을 넘겨도 이 날짜로 기록)
-    var idx = 0, stage = 1, S = null, timer = null, tickN = 0, sessionMs = 0, sessionCount = 0;
+    var idx = startAt, stage = 1, S = null, moving = false, timer = null, tickN = 0, sessionMs = 0, sessionCount = 0;
     var quickRemember = 0, quickConfuse = 0, quickStep = 'input';
     var curPaper = null, memoTimer = null, finished = false, mainAction = null;
     var depth = 0, ignorePop = false; // depth : 단계를 넘어가며 쌓은 뒤로 가기 수
@@ -683,10 +767,11 @@
         kwOver: d.kwOver && typeof d.kwOver === 'object' ? JSON.parse(JSON.stringify(d.kwOver)) : {},
         attemptNo: (r.history || []).length, answered: false,
         elapsed: (mode !== 'exam' && Number(d.elapsed) > 0) ? Number(d.elapsed) : 0, paused: false, last: Date.now(), dirty: false, hintN: 0, review: isDueItem(it.id, GSN.today()), missedBefore: missedBefore,
-        last0: r.lastAnswer || null, rewrite: null, rewriteDone: {}, committed: null, kwRes: null,
+        cases: Array.isArray(d.cases) ? d.cases.slice() : [], last0: r.lastAnswer || null, rewrite: null, rewriteDone: {}, committed: null, kwRes: null,
         quickOnly: !!(r.history && r.history.length && r.history.every(function (x) { return x && x.mode === 'quick3'; })) };
       if (mode === 'exam') stage = d.stage === 3 && d.from === 'exam' ? 3 : (examValid(S.examStart) ? 'exam' : 'ready');
       else stage = d.stage === 3 ? 3 : ((d.stage === 2 || d.stage === 'exam' || (d.stage === undefined && d.body && String(d.body).trim())) ? 2 : 1);
+      if (ai && stage === 3) stage = mode === 'exam' && examValid(S.examStart) ? 'exam' : 2;
       quickStep = 'input';
     }
 
@@ -696,6 +781,7 @@
       var r = pr.items[S.item.id] || (pr.items[S.item.id] = {});
       r.draft = { kw: S.kw.slice(), kwInput: S.kwInput || '', body: S.body, examStart: S.examStart, stage: stage, elapsed: Math.round(S.elapsed), at: Date.now() };
       if (mode === 'exam') r.draft.from = 'exam';
+      if (S.cases.length) r.draft.cases = S.cases.slice();
       if (Object.keys(S.checks).length) r.draft.checks = JSON.parse(JSON.stringify(S.checks));
       if (Object.keys(S.kwOver).length) r.draft.kwOver = JSON.parse(JSON.stringify(S.kwOver));
       GSN.saveProgress(pr);
@@ -717,12 +803,14 @@
       show();
     }
     function prevStage() {
+      if (ai) return mode === 'exam' ? null : (stage === 2 ? 1 : (idx > 0 ? 2 : null));
       if (mode === 'exam') return stage === 3 && examValid(S.examStart) ? 'exam' : (stage === 2 ? 3 : null);
       return stage === 3 ? 2 : (stage === 2 ? 1 : null);
     }
     function stepBack() {
       var to = prevStage();
       if (to === null) return;
+      if (ai && stage === 1) { saveDraft(); idx--; loadItem(); }
       stage = to; saveDraft(); clearUndo(); show();
     }
     function goPrev() { if (depth > 0) history.back(); else stepBack(); }
@@ -793,6 +881,26 @@
     }
 
     /* 위쪽 : 나가기, 몇 번째 문항인지, 지금 단계 이름 */
+    function written(id) {
+      if (S && S.item.id === id) return !!(S.kw.length || S.kwInput.trim() || S.body.trim());
+      var d = (rec(id) || {}).draft; return !!(d && ((d.kw || []).length || String(d.kwInput || '').trim() || String(d.body || '').trim()));
+    }
+    /* 문항 옮기기(한꺼번에 채점받기) : 어느 문항이든 눌러서 오갈 수 있다 */
+    async function jump(i) {
+      if (moving || i === idx || !queue[i]) return;
+      moving = true; await settleMic(); moving = false;
+      if (!S || finished) return;
+      saveDraft(); clearUndo(); idx = i; loadItem();
+      try { history.pushState({ gsn: 'q' + i }, ''); depth++; } catch (e) { /* 무시 */ }
+      show();
+    }
+    function questionTabs() {
+      if (queue.length < 2) return null;
+      return h('ol', { class: 'steps qtabs', style: { 'grid-template-columns': 'repeat(' + queue.length + ', 1fr)' }, 'aria-label': '문항 옮기기' }, queue.map(function (id, i) {
+        var w = written(id);
+        return h('li', { class: i === idx ? 'now' : (w ? 'done' : '') }, h('button', { type: 'button', 'aria-current': i === idx ? 'step' : null, 'aria-label': (baseDone + i + 1) + '번 문항' + (w ? ', 쓴 답이 있어요' : ', 아직 비어 있어요'), onclick: function () { jump(i); } }, (baseDone + i + 1) + '번' + (w ? ' ✓' : '')));
+      }));
+    }
     var STEPS = ['핵심어', '목차', '비교', '복습'];
     function head(withClock) {
       var no = baseDone + idx + 1;
@@ -800,7 +908,7 @@
       var cur = stage;
       return h('div', { class: 'tr-head' },
         h('div', { class: 'tr-bar' }, btn('나가기', 'text', quit), h('span', { class: 'tr-step' }, where), withClock ? clockEl() : (stage === 'exam' ? h('span', { id: 'clock-text', class: 'clock-exam', role: 'timer', 'aria-label': '남은 시간', 'aria-live': 'off' }, mmss(limitMin(S.item) * 60)) : h('span', { class: 'tr-gap' }))),
-        stage === 'ready' || stage === 'exam' ? null : mode === 'quick3'
+        stage === 'ready' || stage === 'exam' ? null : ai ? questionTabs() : mode === 'quick3'
           ? h('div', { class: 'prog', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(totalN), 'aria-valuenow': String(no), 'aria-label': '훈련 진행' }, h('i', { style: { width: Math.round((idx + (quickStep === 'result' ? 1 : 0.5)) / totalN * 100) + '%' } }))
           : h('ol', { class: 'steps', 'aria-label': '네 단계 가운데 ' + cur + '단계 ' + STEPS[cur - 1] }, STEPS.map(function (n, i) {
             return h('li', { class: i + 1 < cur ? 'done' : (i + 1 === cur ? 'now' : ''), 'aria-current': i + 1 === cur ? 'step' : null }, n);
@@ -813,12 +921,13 @@
         GSN.isStale(it) ? h('span', { class: 'tag stale' }, '법령 개정 확인 필요') : null);
     }
     // 아래 버튼 : 왼쪽 「이전」, 오른쪽 큰 버튼 하나. PC 에서는 Ctrl+Enter 로도 누른다
-    function bar(main, fn, noPrev) {
+    function bar(main, fn, noPrev, mic, live) {
       mainAction = fn;
       var mb = btn(main, 'primary', fn);
       mb.title = 'Ctrl+Enter';
       var pv = !noPrev && prevStage() !== null ? btn('이전', 'prev', goPrev) : null;
-      var el = actionbar(pv, mb);
+      var el = actionbar(pv, mic || null, mb);
+      if (live) el.insertBefore(live, el.firstChild);
       el.mainBtn = mb;
       return el;
     }
@@ -943,6 +1052,7 @@
       var it = S.item;
       var kt = kwTools('떠오르는 핵심어를 3개 이상 적어 보세요');
       var go = async function () {
+        if (ai) { await settleMic(); kt.flush(); if (stage === 1) forward(2); return; } // 비운 것은 마지막에 한 번만 묻는다
         kt.flush();
         if (!S.kw.length) {
           var ok = await GSN.confirm('핵심어를 하나도 안 적었어요. 그래도 넘어갈까요?', '넘어가기', '더 적기');
@@ -961,7 +1071,7 @@
           canSwap ? btn('다른 문항으로 바꾸기', 'text small', function () { kt.flush(); swapToday(); }) : null,
           it.type === 'essay' ? btn('시험처럼 ' + limitMin(it) + '분 재고 쓰기', 'text small', function () { kt.flush(); saveDraft(); leaveTo('train', { mode: 'exam', id: it.id }); }) : null,
           mode === 'single' ? btn(S.last0 ? '지난 답안과 예시 보기' : '풀지 않고 예시 보기', 'text small', function () { look(it.id, { noStart: true }); }) : null)));
-      root.appendChild(bar('다음 : 목차 쓰기', go));
+      root.appendChild(bar(ai ? '다음 : 답 쓰기' : '다음 : 목차 쓰기', go));
     }
     /* 오늘 목록의 새 문항을 다른 새 문항으로 바꾼다 */
     function swapToday() {
@@ -986,10 +1096,23 @@
       var ph = it.type === 'short'
         ? '3~4줄이면 충분해요.\n예) 1. 정의\n    2. 특징\n    3. 사례'
         : '큰 제목 4~6줄과 실무 의견 한 줄이면 돼요.\n예) 1. 개요\n    2. 현황 및 문제점\n    3. 개선방안\n    4. 결론(실무 의견)';
-      var paper = makePaper(S.body, ph, function (v) { S.body = v; S.dirty = true; }, stage === 'exam');
+      if (ai) ph = '말하거나 써서 답하세요.\n' + ph;
+      var mine = S;
+      var paper = makePaper(S.body, ph, function (v) {
+        mine.body = v;
+        if (mine === S) { S.dirty = true; return; }
+        // 문항을 옮긴 뒤 늦게 도착한 말은 그 문항의 쓰던 글에 넣는다
+        var pl = GSN.progress(), dl = pl.items[mine.item.id] && pl.items[mine.item.id].draft;
+        if (dl) { dl.body = v; GSN.saveProgress(pl); }
+      }, stage === 'exam');
       curPaper = paper;
       var tools = h('div', { class: 'tools' }, btn('틀·내 사례 넣기', 'small', function () { openTemplates(S, paper.insertBlock); }));
-      var mic = micButton(function (txt) { paper.insert(txt + ' ', false); });
+      var mic = ai ? null : micButton(function (txt) { paper.insert(txt + ' ', false); });
+      if (ai) {
+        S.live = h('p', { class: 'live', role: 'status', hidden: true });
+        S.mic = longMic(function (txt) { paper.dictate(txt); }, S.live);
+        if (S.mic) tools.appendChild(btn('줄 바꾸기', 'small', function () { paper.dictate('\n'); }));
+      }
       if (mic) tools.appendChild(mic);
       var above = null;
       if (S.rewrite && S.rewrite.length) {
@@ -1012,12 +1135,47 @@
           h('div', { class: 'chips' }, S.kw.map(function (k) { return h('button', { type: 'button', class: 'chip', 'aria-label': k + ' 답안에 넣기', onclick: function () { paper.insertKeyword(k); } }, k); })));
       }
       var el = h('div', null, above, paper.el, tools,
-        mic ? null : h('p', { class: 'voice-hint' }, '자판의 마이크 버튼으로 말해서 적을 수도 있어요.'));
+        mic || S.mic ? null : h('p', { class: 'voice-hint' }, '자판의 마이크 버튼으로 말해서 적을 수도 있어요.'));
       requestAnimationFrame(function () { paper.fit(); });
       focusOnPC(paper.ta);
       if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { paper.fit(); });
       return el;
     }
+
+    /* 완료 : 비운 문항과 내 사례를 확인하고 채점 화면으로 넘긴다. 답은 보내기 전에 이 기기에 먼저 저장된다 */
+    async function submitAll() {
+      if (moving || finished) return;
+      moving = true;
+      try {
+        await settleMic();
+        if (finished || !S) return;
+        saveDraft();
+        var list = queue.map(function (id) {
+          var d = (rec(id) || {}).draft || {}, kw = (d.kw || []).slice(), body = String(d.body || '').trim();
+          String(d.kwInput || '').split(/[,，、]/).forEach(function (w) { w = w.trim(); if (w && kw.indexOf(w) < 0) kw.push(w); });
+          return { id: id, kw: kw, body: body, ms: Number(d.elapsed) || 0, cases: Array.isArray(d.cases) ? d.cases : [] };
+        });
+        var no = function (i) { return (baseDone + i + 1) + '번'; };
+        var empty = []; list.forEach(function (e, i) { if (!e.kw.length && !e.body) empty.push(i); });
+        if (empty.length) {
+          var single = queue.length === 1;
+          var pick = await GSN.choose(single ? '답이 비어 있어요. 그대로 채점받을까요? 빈 답은 0점이고 추천 답안은 볼 수 있어요.' : empty.map(no).join(', ') + ' 문항의 답이 비어 있어요. 빈 문항은 0점이고 추천 답안은 볼 수 있어요.', [
+            { label: single ? '답 쓰기' : no(empty[0]) + ' 답 쓰러 가기', value: 'back', primary: true }, { label: '비운 채로 채점받기', value: 'go' }]);
+          if (pick !== 'go') { if (pick === 'back' && empty[0] !== idx) { moving = false; await jump(empty[0]); } return; }
+        }
+        var found = GSN.grade.findCases(list);
+        if (found.length) {
+          var c = await GSN.choose('답안에 내 사례가 들어 있어요(' + found.map(function (f) { return no(f.index); }).join(', ') + '). 채점받으면 그 글도 구글로 보내져요. 비공개 내용이면 빼고 보내세요.', [
+            { label: '내 사례를 빼고 보내기', value: 'cut', primary: true }, { label: '그대로 보내기', value: 'keep' }, { label: '돌아가서 고치기', value: 'back' }]);
+          if (c !== 'cut' && c !== 'keep') { if (c === 'back' && found[0].index !== idx) { moving = false; await jump(found[0].index); } return; }
+          if (c === 'cut') found.forEach(function (f) { list[f.index].send = f.rest; });
+        }
+        var gid = GSN.grade.submit(list, { date: sessionDate, mode: mode === 'exam' ? 'exam' : 'ai' });
+        finished = true; clearInterval(timer); clearUndo();
+        leaveTo('grade', { id: gid });
+      } finally { moving = false; }
+    }
+    function nextOrSubmit() { if (idx < queue.length - 1) jump(idx + 1); else submitAll(); }
 
     async function submitBody() {
       var from = stage;
@@ -1032,8 +1190,9 @@
     /* 2단계 : 목차 */
     function stage2() {
       root.appendChild(head(mode !== 'exam'));
-      root.appendChild(h('div', { class: 'page' }, qmeta(), h('p', { class: 'q' }, S.item.question), writeArea()));
-      root.appendChild(bar('다 썼어요, 비교하기', submitBody));
+      root.appendChild(h('div', { class: 'page' + (ai ? ' ai-write' : '') }, qmeta(), h('p', { class: 'q' }, S.item.question), writeArea()));
+      if (ai) root.appendChild(bar(idx < queue.length - 1 ? '다음 문항' : '완료하고 채점받기', nextOrSubmit, false, S.mic, S.live));
+      else root.appendChild(bar('다 썼어요, 비교하기', submitBody));
     }
 
     /* 시험처럼 쓰기 : 시작을 눌러야 시계가 간다 */
@@ -1054,7 +1213,8 @@
       if (!examValid(S.examStart)) { S.examStart = Date.now(); saveDraft(); }
       root.appendChild(head(false));
       root.appendChild(h('div', { class: 'page' }, qmeta(), h('p', { class: 'q' }, it.question), writeArea()));
-      root.appendChild(bar('제출하고 비교하기', submitBody, true));
+      if (ai) root.appendChild(bar('완료하고 채점받기', submitAll, true, S.mic, S.live));
+      else root.appendChild(bar('제출하고 비교하기', submitBody, true));
       updateClock();
     }
 
@@ -1156,32 +1316,6 @@
       drawChecks();
     }
 
-    /* 근거 조문·자료 : 접어 두고, 펼치면 링크와 인용문 */
-    function sourcesBox(it) {
-      var pk = pack(), badge = it.badge || 'check', builtinPack = GSN.packs.isBuiltin(pk.packId);
-      var badgeText = badge === 'verified' ? (builtinPack ? '인용문 원문 대조됨' : '작성자 표시 : 원문 대조') : (badge === 'self' ? '자체 작성' : '대조 필요');
-      var badgeCls = badge === 'verified' && !builtinPack ? 'author' : badge;
-      var badgeNote = badge === 'verified' ? (builtinPack ? '조문 인용만 원문과 대조했어요. 해석은 예시예요.' : '작성자가 표시한 것이고, 이 앱이 대조한 것은 아니에요.') : null;
-      var baseDate = pk.lawBaseDate || '';
-      var list = (it.sources || []).filter(function (s) { return s && typeof s === 'object'; });
-      list.forEach(function (s) { if (s.kind === 'law' && s.baseDate) baseDate = s.baseDate; });
-      var box = h('div', null,
-        badgeNote ? h('p', { class: 'src-note' }, badgeNote) : null,
-        list.map(function (s) {
-          if (s.kind === 'law') {
-            var lu = lawUrl(s.title, s.article), lbl = String(s.title || '') + (s.article ? ' ' + s.article : '');
-            return h('div', { class: 'src' }, lu ? h('a', { href: lu, target: '_blank', rel: 'noopener' }, lbl) : h('b', null, lbl), s.quote ? h('q', null, s.quote) : null);
-          }
-          var title = String(s.title || ''), u = typeof s.url === 'string' ? s.url.trim() : '', web = /^https?:\/\//i.test(u);
-          return h('div', { class: 'src' }, web ? h('a', { href: u, target: '_blank', rel: 'noopener' }, title || u) : h('b', null, title || '(제목 없음)'),
-            (s.publisher ? ' ' + s.publisher + (s.year ? ', ' + s.year : '') : ''), (u && !web) ? ' ' + u : null);
-        }),
-        baseDate ? h('p', { class: 'src' }, '법령 기준일 ' + fmtDot(baseDate) + (it.lastChecked ? ' 마지막 확인 ' + fmtDot(it.lastChecked) : '')) : null,
-        it.laws && it.laws.length ? h('p', { class: 'src' }, '관련 법령 : ' + it.laws.map(function (l) { return (LAW_SHORT[l.name] || l.name) + (l.effective ? '(' + fmtDot(l.effective) + ' 시행본 기준)' : ''); }).join(', ')) : null);
-      return [GSN.isStale(it) ? h('div', { class: 'banner', style: 'margin-top:12px' }, '확인한 지 오래된 문항이에요. 법령이 바뀌었는지 아래 조문 링크로 확인해 주세요.') : null,
-        h('details', { class: 'ax srcs' }, h('summary', null, list.length ? '근거 자료 ' + list.length + '개' : '근거 자료', h('span', { class: 'badge ' + badgeCls }, badgeText)), box)];
-    }
-
     /* 기록 남기기 (4단계로 들어갈 때 한 번) */
     function commit() {
       if (S.committed) return;
@@ -1224,12 +1358,6 @@
       S.committed = { result: result, computed: ns.due, choice: 'keep', weak: weakList, vals: vals };
       sessionMs += S.elapsed; sessionCount++;
     }
-
-    function nextLonger(d) {
-      for (var i = 0; i < INTERVALS.length; i++) if (INTERVALS[i] > d) return INTERVALS[i];
-      return d;
-    }
-    function dayWord(n) { return n <= 1 ? '내일' : n + '일 뒤'; }
 
     /* 4단계 : 복습 날짜 */
     function stage4() {
@@ -1480,4 +1608,6 @@
   GSN.registerScreen('listen', { render: renderListen, title: '귀로 듣기', tab: null });
   GSN.buildToday = buildToday;
   GSN.look = look;
+  /* grade.js 가 함께 쓰는 도우미 */
+  GSN.trainUtil = { matchKeywords: matchKeywords, markedText: markedText, sourcesBox: sourcesBox, fieldTag: fieldTag, typeLabel: typeLabel, btn: btn, actionbar: actionbar, outlineBlocks: outlineBlocks, nextLonger: nextLonger, dayWord: dayWord, savedMore: savedMore, streakNote: streakNote, AXIS: AXIS, dueLeft: dueLeft };
 })();
